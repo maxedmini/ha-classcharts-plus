@@ -1,0 +1,11 @@
+set_homework_done:
+  fields:
+    status_id:
+      required: true
+      example: "947375991"
+      selector:
+        text:
+    done:
+      default: true
+      selector:
+        boolean:

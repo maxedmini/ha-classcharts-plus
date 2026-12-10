@@ -1,0 +1,75 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Class Charts Setup",
+        "description": "Enter your Class Charts parent account details and select the pupil.",
+        "data": {
+          "email": "Email Address",
+          "password": "Password"
+        }
+      },
+      "select_student": {
+        "title": "Select Student Profile",
+        "description": "Select which child profile you want to add as this integration instance:",
+        "data": {
+          "student_selection": "Select Child"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate Class Charts",
+        "description": "Your Class Charts sign-in for {email} is no longer valid (for example, the password was changed). Enter the current password to reconnect.",
+        "data": {
+          "password": "Password"
+        }
+      },
+      "reconfigure": {
+        "title": "Update Class Charts Login",
+        "description": "Change the email and/or password used for this child. The pupil selection stays the same.",
+        "data": {
+          "email": "Email Address",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid Credentials. Please check your email and password.",
+      "cannot_connect": "Failed to connect to Class Charts. Please check internet connection.",
+      "unknown": "An unexpected error occurred."
+    },
+    "abort": {
+      "reauth_successful": "Class Charts was re-authenticated successfully.",
+      "reconfigure_successful": "Class Charts login was updated successfully."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Class Charts Configuration",
+        "description": "Adjust how much data you want to retrieve and how often.",
+        "data": {
+          "days_to_fetch": "Days to Fetch (1-30)",
+          "refresh_interval": "Update Frequency (Minutes)",
+          "show_completed_homework": "Display completed homework on calendar",
+          "show_no_school": "Display 'No School' holidays & weekends"
+        }
+      }
+    }
+  },
+  "services": {
+    "set_homework_done": {
+      "name": "Set homework done",
+      "description": "Tick or untick a homework item in Class Charts.",
+      "fields": {
+        "status_id": {
+          "name": "Status ID",
+          "description": "The homework's status_id (from the homework_list attribute or the to-do item)."
+        },
+        "done": {
+          "name": "Done",
+          "description": "On to tick it, off to untick it."
+        }
+      }
+    }
+  }
+}

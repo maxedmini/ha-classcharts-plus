@@ -1,0 +1,13 @@
+{
+  "domain": "classcharts_plus",
+  "name": "Class Charts Plus",
+  "codeowners": [
+    "@maxedmini"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/maxedmini/ha-classcharts-plus",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/maxedmini/ha-classcharts-plus/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}
