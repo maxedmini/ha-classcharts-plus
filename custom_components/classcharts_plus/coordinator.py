@@ -1,6 +1,8 @@
 """DataUpdateCoordinator for the Class Charts integration."""
 import logging
 import datetime
+import threading
+import time
 import requests
 import json
 import urllib.parse
@@ -28,6 +30,17 @@ class ClassChartsAuthError(Exception):
     Home Assistant's re-authentication prompt, while transient problems (server
     outages, timeouts, bad responses) stay as UpdateFailed and simply retry.
     """
+
+class ClassChartsRateLimited(UpdateFailed):
+    """Class Charts answered a login with "Too many attempts"."""
+
+
+# Wait this long after a "too many attempts" answer before logging in again,
+# so Home Assistant's retries don't keep the lockout going.
+# Kept per account at module level because Home Assistant creates a new
+# coordinator on every setup retry.
+LOGIN_BACKOFF_SECONDS = 15 * 60
+_login_blocked_until: dict[str, float] = {}
 
 # Direct, authenticated V2 endpoints
 LOGIN_URL = "https://www.classcharts.com/parent/login"
@@ -60,6 +73,14 @@ def _open_session(email, password):
             allow_redirects=True,
             timeout=15
         )
+
+        # Class Charts rate-limits logins per IP address and answers with its
+        # login page carrying this message. It is not a credentials problem.
+        if "too many attempts" in (login_resp.text or "").lower():
+            raise ClassChartsRateLimited(
+                "Class Charts is limiting logins from this network (too many attempts). "
+                "Will try again in 15 minutes."
+            )
 
         # 2. Extract Authenticated V2 Token from Session Cookies
         cookies_dict = session.cookies.get_dict()
@@ -114,32 +135,38 @@ def _open_session(email, password):
         raise
 
 
-def sync_toggle_homework(email, password, pupil_id, status_id):
-    """Toggle a homework item's completed tick (same call the parent web app makes)."""
-    session = _open_session(email, password)
+def _session_alive(session) -> bool:
+    """Check a logged-in session still works, using the cheap ping call."""
     try:
-        resp = session.get(
-            f"{V2_BASE_URL}/homeworkticked/{status_id}",
-            params={"pupil_id": pupil_id},
-            timeout=10,
-        )
+        resp = session.post(f"{V2_BASE_URL}/ping", data="{}", timeout=10)
         if resp.status_code != 200:
-            raise UpdateFailed(f"Class Charts refused the homework tick. Code: {resp.status_code}")
-        try:
-            payload = resp.json()
-        except ValueError:
-            payload = {}
-        if isinstance(payload, dict) and payload.get("success") in (0, False):
-            raise UpdateFailed(f"Class Charts refused the homework tick: {payload.get('error')}")
-    finally:
-        session.close()
+            return False
+        payload = resp.json()
+    except (requests.RequestException, ValueError):
+        return False
+    return not (isinstance(payload, dict) and payload.get("success") in (0, False))
 
 
-def sync_get_classcharts_data(email, password, pupil_id, days_to_fetch):
-    """Fetch data using the verified V2 Cookie + Auth + Handshake loop."""
-    session = None
+def sync_toggle_homework(session, pupil_id, status_id):
+    """Toggle a homework item's completed tick (same call the parent web app makes)."""
+    resp = session.get(
+        f"{V2_BASE_URL}/homeworkticked/{status_id}",
+        params={"pupil_id": pupil_id},
+        timeout=10,
+    )
+    if resp.status_code != 200:
+        raise UpdateFailed(f"Class Charts refused the homework tick. Code: {resp.status_code}")
     try:
-        session = _open_session(email, password)
+        payload = resp.json()
+    except ValueError:
+        payload = {}
+    if isinstance(payload, dict) and payload.get("success") in (0, False):
+        raise UpdateFailed(f"Class Charts refused the homework tick: {payload.get('error')}")
+
+
+def sync_get_classcharts_data(session, pupil_id, days_to_fetch):
+    """Fetch timetable, homework and behaviour with an already logged-in session."""
+    try:
 
         # 4. Fetch Updated V2 Timetable Data
         full_schedule = {}
@@ -219,16 +246,9 @@ def sync_get_classcharts_data(email, password, pupil_id, days_to_fetch):
             "activity_data": activity_data     # This is the detailed list JSON
         }
 
-    except ClassChartsAuthError:
-        # Surface credential failures unchanged so _async_update_data can turn
-        # them into a re-authentication prompt rather than a generic retry.
-        raise
     except Exception as err:
         _LOGGER.error("Error fetching Class Charts data payload: %s", err)
         raise UpdateFailed(f"Error communicating with V2 API: {err}")
-    finally:
-        if session is not None:
-            session.close()
 
 
 class ClassChartsCoordinator(DataUpdateCoordinator):
@@ -246,12 +266,58 @@ class ClassChartsCoordinator(DataUpdateCoordinator):
         refresh_interval = entry.options.get("refresh_interval", 15)
         self.days_to_fetch = entry.options.get(CONF_DAYS_TO_FETCH, 14)
 
+        # One logged-in session is kept and reused. Class Charts rate-limits
+        # logins, so logging in for every refresh and every tick locks us out.
+        self._session = None
+        self._session_lock = threading.Lock()
+
         super().__init__(
             hass,
             _LOGGER,
             name=DOMAIN,
             update_interval=timedelta(minutes=refresh_interval),
         )
+
+    def _close_session(self) -> None:
+        if self._session is not None:
+            self._session.close()
+            self._session = None
+
+    def _run_with_session(self, func, *args):
+        """Run func(session, *args), logging in only when there is no live session.
+
+        Runs in the executor. The lock keeps a refresh and a tick from logging
+        in twice at the same moment.
+        """
+        with self._session_lock:
+            if self._session is not None and not _session_alive(self._session):
+                _LOGGER.debug("Class Charts session expired; logging in again")
+                self._close_session()
+            try:
+                if self._session is None:
+                    wait = _login_blocked_until.get(self.email, 0.0) - time.monotonic()
+                    if wait > 0:
+                        raise UpdateFailed(
+                            "Class Charts limited logins from this network; "
+                            f"not trying again for another {int(wait // 60) + 1} min."
+                        )
+                    try:
+                        self._session = _open_session(self.email, self.password)
+                    except ClassChartsRateLimited:
+                        _login_blocked_until[self.email] = time.monotonic() + LOGIN_BACKOFF_SECONDS
+                        raise
+                return func(self._session, *args)
+            except requests.RequestException as err:
+                self._close_session()
+                raise UpdateFailed(f"Error communicating with Class Charts: {err}") from err
+            except ClassChartsAuthError:
+                self._close_session()
+                raise
+
+    async def async_shutdown(self) -> None:
+        """Close the kept session when the entry unloads."""
+        await super().async_shutdown()
+        await self.hass.async_add_executor_job(self._close_session)
 
     async def async_toggle_homework(self, status_id) -> None:
         """Toggle a homework tick in Class Charts, show it at once, then refresh.
@@ -263,7 +329,7 @@ class ClassChartsCoordinator(DataUpdateCoordinator):
         """
         try:
             await self.hass.async_add_executor_job(
-                sync_toggle_homework, self.email, self.password, self.pupil_id, status_id
+                self._run_with_session, sync_toggle_homework, self.pupil_id, status_id
             )
         except ClassChartsAuthError:
             raise ConfigEntryAuthFailed("Class Charts credentials are no longer valid.") from None
@@ -283,11 +349,10 @@ class ClassChartsCoordinator(DataUpdateCoordinator):
         """Route the async coordinator request down to our sync fetch loop."""
         try:
             return await self.hass.async_add_executor_job(
+                self._run_with_session,
                 sync_get_classcharts_data,
-                self.email,
-                self.password,
                 self.pupil_id,
-                self.days_to_fetch
+                self.days_to_fetch,
             )
         except ClassChartsAuthError:
             # Trigger Home Assistant's re-authentication flow.
