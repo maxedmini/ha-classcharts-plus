@@ -253,6 +253,34 @@ def sync_get_classcharts_data(session, pupil_id, days_to_fetch):
         except (requests.RequestException, ValueError) as ann_err:
             _LOGGER.warning("Couldn't fetch Class Charts announcements: %s", ann_err)
 
+        # 9. Detentions, and the pupil record whose counts the parent dashboard
+        # shows (attended / not attended / pending / upscaled). Both optional.
+        detentions_data = {}
+        try:
+            det_resp = session.get(f"{V2_BASE_URL}/detentions/{pupil_id}", timeout=10)
+            if det_resp.status_code == 200:
+                detentions_data = det_resp.json()
+                items = detentions_data.get("data") if isinstance(detentions_data, dict) else None
+                if isinstance(items, list) and items and isinstance(items[0], dict):
+                    _LOGGER.debug("Detention fields: %s", sorted(items[0].keys()))
+            else:
+                _LOGGER.debug("Class Charts detentions request returned code %s", det_resp.status_code)
+        except (requests.RequestException, ValueError) as det_err:
+            _LOGGER.warning("Couldn't fetch Class Charts detentions: %s", det_err)
+
+        pupil_data = {}
+        try:
+            pupils_resp = session.post(f"{V2_BASE_URL}/pupils", data="{}", timeout=10)
+            if pupils_resp.status_code == 200:
+                pupils_json = pupils_resp.json()
+                pupils = pupils_json.get("data") if isinstance(pupils_json, dict) else pupils_json
+                for pupil in pupils if isinstance(pupils, list) else []:
+                    if isinstance(pupil, dict) and str(pupil.get("id")) == str(pupil_id):
+                        pupil_data = pupil
+                        break
+        except (requests.RequestException, ValueError) as pupil_err:
+            _LOGGER.warning("Couldn't fetch the Class Charts pupil record: %s", pupil_err)
+
         # Return standardized dictionary for sensors
         return {
             "timetable": full_schedule,
@@ -260,6 +288,8 @@ def sync_get_classcharts_data(session, pupil_id, days_to_fetch):
             "behaviour_data": behaviour_data,  # This is the summary JSON
             "activity_data": activity_data,    # This is the detailed list JSON
             "announcements": announcements_data,
+            "detentions": detentions_data,
+            "pupil": pupil_data,
         }
 
     except Exception as err:

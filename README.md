@@ -27,8 +27,11 @@ Event entities fire once for each new item, so they suit "tell me when…" autom
 | `event.*_new_announcement` | `new_announcement` | `title`, `text`, `teacher`, `date`, `attachments` (count) |
 | `event.*_new_homework` | `new_homework` | `subject`, `title`, `description`, `teacher`, `issue_date`, `due_date`, `status_id` |
 | `event.*_behaviour_point` | `positive`, `negative` | `points`, `reason`, `teacher`, `lesson`, `note`, `date` |
+| `event.*_new_detention` | `new_detention` | `date`, `time`, `length`, `location`, `type`, `reason`, `subject`, `teacher`, `notes`, `status` |
 
 `binary_sensor.*_school_day_today` and `binary_sensor.*_school_day_tomorrow` are on when the Class Charts timetable has lessons that day, so they follow INSET days and timetable changes the school enters. They're unknown (not off) if Class Charts returned no timetable for that day. Attributes: `lessons`, `first_lesson`, `first_lesson_start`, `last_lesson_end`.
+
+`sensor.*_detentions` counts upcoming detentions (pending, today or later). Attributes: `next`, the dashboard's `attended` / `not_attended` / `pending` / `upscaled` counts, and recent `detentions`.
 
 `sensor.*_homework_due_tomorrow` counts homework due tomorrow that isn't ticked, with the list in its `homework` and `summary` attributes. For an evening reminder, trigger at a time and check the sensor is above 0.
 

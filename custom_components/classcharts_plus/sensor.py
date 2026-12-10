@@ -10,6 +10,7 @@ from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 from .const import DOMAIN
+from .detentions import parse_detentions
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -451,6 +452,46 @@ class CCHomeworkDueTomorrowSensor(CoordinatorEntity, SensorEntity):
         }
 
 
+class CCDetentionsSensor(CoordinatorEntity, SensorEntity):
+    """Upcoming detentions (today or later, not yet attended), with the full list and counts."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Detentions"
+    _attr_icon = "mdi:account-clock"
+    _unrecorded_attributes = frozenset({"detentions"})
+
+    def __init__(self, coordinator, entry) -> None:
+        super().__init__(coordinator)
+        student_label = entry.data.get("student_name") or entry.data.get("pupil_id")
+        self._attr_unique_id = f"{entry.entry_id}_detentions"
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, entry.entry_id)},
+            "name": f"Class Charts ({student_label})",
+        }
+
+    def _upcoming(self, items):
+        today = dt_util.now().date().isoformat()
+        return [d for d in items if (d["date"] or "") >= today and d["status"] in ("pending", None)]
+
+    @property
+    def native_value(self):
+        return len(self._upcoming(parse_detentions(self.coordinator.data)))
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        items = parse_detentions(self.coordinator.data)
+        pupil = (self.coordinator.data or {}).get("pupil") or {}
+        upcoming = self._upcoming(items)
+        return {
+            "next": upcoming[0] if upcoming else None,
+            "attended": pupil.get("detention_yes_count"),
+            "not_attended": pupil.get("detention_no_count"),
+            "pending": pupil.get("detention_pending_count"),
+            "upscaled": pupil.get("detention_upscaled_count"),
+            "detentions": list(reversed(items))[:15],
+        }
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up Class Charts sensors cleanly using the unified CC class."""
     coordinator = hass.data[DOMAIN][entry.entry_id]
@@ -467,4 +508,5 @@ async def async_setup_entry(hass, entry, async_add_entities):
         CCBehaviourSensor(coordinator, entry, "Behaviour Negative", "negative"),
         CCAnnouncementsSensor(coordinator, entry),
         CCHomeworkDueTomorrowSensor(coordinator, entry),
+        CCDetentionsSensor(coordinator, entry),
     ], update_before_add=True)

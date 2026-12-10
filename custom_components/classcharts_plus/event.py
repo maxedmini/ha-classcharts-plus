@@ -17,6 +17,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
+from .detentions import parse_detentions
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -185,10 +186,25 @@ class CCBehaviourPointEvent(_CCNewItemEvent):
         return sorted(out, key=lambda i: str(i[2]["date"] or ""))
 
 
+class CCNewDetentionEvent(_CCNewItemEvent):
+    category = "detentions"
+    _attr_name = "New detention"
+    _attr_icon = "mdi:account-clock"
+    _attr_event_types = ["new_detention"]
+
+    def _items(self):
+        return [
+            (str(d["id"]), "new_detention", d)
+            for d in parse_detentions(self.coordinator.data)
+            if d["id"] is not None
+        ]
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = hass.data[DOMAIN][entry.entry_id]
     async_add_entities([
         CCNewAnnouncementEvent(coordinator, entry),
         CCNewHomeworkEvent(coordinator, entry),
         CCBehaviourPointEvent(coordinator, entry),
+        CCNewDetentionEvent(coordinator, entry),
     ])
