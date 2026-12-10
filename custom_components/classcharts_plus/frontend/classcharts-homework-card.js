@@ -1,8 +1,9 @@
 /*
  * Class Charts Homework card — ships with the Class Charts Plus integration.
  *
- * Lists a Class Charts Plus homework to-do entity. Tapping an item asks for
- * confirmation before marking it done (or not done) in Class Charts.
+ * Lists a Class Charts Plus homework to-do entity. Tapping the tick circle
+ * asks for confirmation before marking the item done (or not done) in Class
+ * Charts. Tapping the text expands it to show the full homework description.
  *
  *   type: custom:classcharts-homework-card
  *   entity: todo.xxx_homework        (required)
@@ -43,6 +44,7 @@ class ClassChartsHomeworkCard extends HTMLElement {
     this._items = null;
     this._pending = null; // uid awaiting confirmation
     this._busy = null; // uid being sent
+    this._expanded = new Set(); // uids showing their full text
     this._error = null;
     this._unsub = null;
     this._subscribedTo = null;
@@ -87,6 +89,8 @@ class ClassChartsHomeworkCard extends HTMLElement {
           if (gen !== this._gen) return;
           this._items = msg.items || [];
           if (this._pending && !this._items.some((i) => i.uid === this._pending)) this._pending = null;
+          const uids = new Set(this._items.map((i) => i.uid));
+          this._expanded.forEach((u) => uids.has(u) || this._expanded.delete(u));
           this._render();
         },
         { type: "todo/item/subscribe", entity_id: entity }
@@ -117,7 +121,13 @@ class ClassChartsHomeworkCard extends HTMLElement {
     this._subscribedTo = null;
   }
 
-  _onItemTap(uid) {
+  _onTextTap(uid) {
+    if (this._expanded.has(uid)) this._expanded.delete(uid);
+    else this._expanded.add(uid);
+    this._render();
+  }
+
+  _onCheckTap(uid) {
     if (this._busy) return;
     this._error = null;
     if (this._config.confirm === false) {
@@ -156,17 +166,26 @@ class ClassChartsHomeworkCard extends HTMLElement {
     const uid = esc(item.uid);
     const busy = this._busy === item.uid;
     const confirming = this._pending === item.uid;
+    const open = this._expanded.has(item.uid);
+    const desc = (item.description || "").trim();
+    const hasMore = Boolean(desc) || title.length > 90;
     return `
       <div class="item ${done ? "done" : ""} ${confirming ? "confirming" : ""}">
-        <button class="row" data-uid="${uid}" ${this._busy ? "disabled" : ""}
-                aria-label="${esc(done ? "Mark as not done: " : "Mark as done: ")}${esc(item.summary)}">
-          <span class="check ${done ? "on" : ""} ${busy ? "busy" : ""}" aria-hidden="true"></span>
-          <span class="text">
+        <div class="row">
+          <button class="checkbtn" data-check="${uid}" ${this._busy ? "disabled" : ""}
+                  aria-label="${esc(done ? "Mark as not done: " : "Mark as done: ")}${esc(item.summary)}">
+            <span class="check ${done ? "on" : ""} ${busy ? "busy" : ""}" aria-hidden="true"></span>
+          </button>
+          <button class="text ${open ? "open" : ""}" data-expand="${uid}" aria-expanded="${open}">
             ${subject ? `<span class="subject">${esc(subject)}</span>` : ""}
             <span class="title">${esc(title)}</span>
-            ${due ? `<span class="due ${due.cls}">${esc(due.text)}</span>` : ""}
-          </span>
-        </button>
+            ${open && desc ? `<span class="desc">${esc(desc)}</span>` : ""}
+            <span class="meta">
+              ${due ? `<span class="due ${due.cls}">${esc(due.text)}</span>` : ""}
+              ${hasMore ? `<span class="more">${open ? "Show less" : "Show more"}</span>` : ""}
+            </span>
+          </button>
+        </div>
         ${
           confirming
             ? `<div class="confirm" role="group">
@@ -209,29 +228,37 @@ class ClassChartsHomeworkCard extends HTMLElement {
         .error { margin: 6px 4px; color: var(--error-color, #db4437); font-size: .9em; }
         .item { border-radius: 12px; margin: 2px 0; }
         .item.confirming { background: color-mix(in srgb, var(--cc-accent) 14%, transparent); }
-        .row { all: unset; box-sizing: border-box; width: 100%; display: flex; gap: 12px; align-items: flex-start;
-               padding: 8px 6px; cursor: pointer; border-radius: 12px; }
-        .row:focus-visible { outline: 2px solid var(--cc-accent); }
-        .row[disabled] { cursor: progress; }
-        .check { flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%;
+        .row { display: flex; align-items: flex-start; }
+        .checkbtn, .text { all: unset; box-sizing: border-box; cursor: pointer; border-radius: 12px; }
+        .checkbtn:focus-visible, .text:focus-visible { outline: 2px solid var(--cc-accent); }
+        .checkbtn { flex: none; padding: 9px 10px 9px 6px; }
+        .checkbtn[disabled] { cursor: progress; }
+        .check { display: block; width: 22px; height: 22px; border-radius: 50%;
                  border: 2px solid var(--secondary-text-color); box-sizing: border-box; position: relative; }
         .check.on { background: var(--cc-accent); border-color: var(--cc-accent); }
-        .check.on::after { content: ""; position: absolute; left: 5px; top: 1px; width: 5px; height: 10px;
+        .check.on::after { content: ""; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px;
                            border: solid var(--text-primary-color, #fff); border-width: 0 2px 2px 0; transform: rotate(45deg); }
         .check.busy { border-color: var(--cc-accent); border-top-color: transparent; background: none;
                       animation: spin .8s linear infinite; }
         .check.busy::after { display: none; }
         @keyframes spin { to { transform: rotate(360deg); } }
-        .text { display: flex; flex-direction: column; gap: 2px; min-width: 0; color: var(--primary-text-color); }
+        .text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 6px 8px 2px;
+                color: var(--primary-text-color); }
         .subject { font-weight: 600; }
-        .title { overflow-wrap: anywhere; line-height: 1.35; }
+        .title { overflow-wrap: anywhere; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical;
+                 -webkit-line-clamp: 2; overflow: hidden; }
+        .text.open .title { display: block; -webkit-line-clamp: unset; overflow: visible; }
+        .desc { margin-top: 6px; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.4; font-size: .95em;
+                color: var(--secondary-text-color); }
+        .meta { display: flex; gap: 12px; align-items: baseline; margin-top: 2px; }
+        .more { margin-left: auto; font-size: .8em; color: var(--cc-accent); }
         .done .subject, .done .title { text-decoration: line-through; color: var(--secondary-text-color); }
         .due { font-size: .85em; font-weight: 500; }
         .due.overdue { color: var(--error-color, #e53935); }
         .due.today { color: var(--warning-color, #fb8c00); }
         .due.tomorrow { color: #fdd835; }
         .due.later { color: var(--success-color, #43a047); }
-        .confirm { display: flex; align-items: center; gap: 8px; padding: 0 6px 10px 38px; flex-wrap: wrap; }
+        .confirm { display: flex; align-items: center; gap: 8px; padding: 0 6px 10px 40px; flex-wrap: wrap; }
         .question { flex: 1; font-weight: 500; color: var(--primary-text-color); }
         .confirm button { font: inherit; font-weight: 600; border-radius: 18px; padding: 6px 16px; cursor: pointer; border: none; }
         .cancel { background: transparent; color: var(--primary-text-color); box-shadow: inset 0 0 0 1px var(--divider-color, #888); }
@@ -243,8 +270,11 @@ class ClassChartsHomeworkCard extends HTMLElement {
         ${this._error ? `<div class="error">${esc(this._error)}</div>` : ""}
       </ha-card>`;
 
-    this.shadowRoot.querySelectorAll(".row").forEach((el) =>
-      el.addEventListener("click", () => this._onItemTap(el.dataset.uid))
+    this.shadowRoot.querySelectorAll("[data-check]").forEach((el) =>
+      el.addEventListener("click", () => this._onCheckTap(el.dataset.check))
+    );
+    this.shadowRoot.querySelectorAll("[data-expand]").forEach((el) =>
+      el.addEventListener("click", () => this._onTextTap(el.dataset.expand))
     );
     this.shadowRoot.querySelectorAll("[data-confirm]").forEach((el) =>
       el.addEventListener("click", () => this._send(el.dataset.confirm))
