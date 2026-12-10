@@ -238,12 +238,28 @@ def sync_get_classcharts_data(session, pupil_id, days_to_fetch):
         )
         activity_data = activity_resp.json() if activity_resp.status_code == 200 else {}
 
+        # 8. Announcements (the parent app's Announcements tab). Optional: a
+        # failure here must not take the other sensors down with it.
+        announcements_data = {}
+        try:
+            ann_resp = session.get(f"{V2_BASE_URL}/announcements/{pupil_id}", timeout=10)
+            if ann_resp.status_code == 200:
+                announcements_data = ann_resp.json()
+                items = announcements_data.get("data") if isinstance(announcements_data, dict) else None
+                if isinstance(items, list) and items and isinstance(items[0], dict):
+                    _LOGGER.debug("Announcement fields: %s", sorted(items[0].keys()))
+            else:
+                _LOGGER.warning("Class Charts announcements request failed. Code: %s", ann_resp.status_code)
+        except (requests.RequestException, ValueError) as ann_err:
+            _LOGGER.warning("Couldn't fetch Class Charts announcements: %s", ann_err)
+
         # Return standardized dictionary for sensors
         return {
             "timetable": full_schedule,
             "homework": homework_data,
             "behaviour_data": behaviour_data,  # This is the summary JSON
-            "activity_data": activity_data     # This is the detailed list JSON
+            "activity_data": activity_data,    # This is the detailed list JSON
+            "announcements": announcements_data,
         }
 
     except Exception as err:

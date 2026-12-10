@@ -9,6 +9,7 @@ Built on [skid88/Classcharts](https://github.com/skid88/Classcharts) (MIT). Uses
 - **Homework to-do list** (`todo.*_homework`): every homework item, with due date. Ticking an item marks it complete in Class Charts; unticking reverses it. Works with the built-in To-do list card.
 - **Homework card** (`custom:classcharts-homework-card`): lists homework with colour-coded due dates. Tapping an item asks "Mark as done?" before anything is sent to Class Charts. Loaded automatically by the integration: nothing to add under Resources.
 - **Instant ticks**: once Class Charts accepts a tick, the to-do list and homework sensors update straight away; the full refresh runs in the background.
+- **Announcements sensor** (`sensor.*_announcements`): how many announcements there are, with each one's title, text, teacher, date, pinned flag and attachment links in its `announcements` attribute (pinned first, then newest).
 - **`classcharts_plus.set_homework_done`** action: `status_id` + `done: true/false`. Only sends a request if the state actually needs changing.
 - **`status_id`** on each entry in the homework sensors' `homework_list` attribute.
 - **Fix:** Outstanding / Due / Completed homework sensors count a rolling 7 days, instead of Class Charts' school-week counters that missed homework due next week.

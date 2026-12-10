@@ -313,6 +313,69 @@ class CCBehaviourSensor(CoordinatorEntity, SensorEntity):
         }
 
 
+def _clean_html(text) -> str:
+    text = re.sub(r"<br\s*/?>|</p>|</li>", "\n", str(text or ""), flags=re.I)
+    text = re.sub("<[^<]+?>", "", text)
+    text = unescape(text)
+    text = re.sub(r"[ \t\xa0]+", " ", text)
+    return re.sub(r"\n\s*\n+", "\n\n", text).strip()
+
+
+class CCAnnouncementsSensor(CoordinatorEntity, SensorEntity):
+    """School announcements from the parent app. State is how many there are."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Announcements"
+    _attr_icon = "mdi:bullhorn"
+    # Announcement text can be long: keep it out of the recorder database.
+    _unrecorded_attributes = frozenset({"announcements"})
+
+    MAX_ITEMS = 15
+    MAX_TEXT = 1500
+
+    def __init__(self, coordinator, entry) -> None:
+        super().__init__(coordinator)
+        student_label = entry.data.get("student_name") or entry.data.get("pupil_id")
+        self._attr_unique_id = f"{entry.entry_id}_announcements"
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, entry.entry_id)},
+            "name": f"Class Charts ({student_label})",
+        }
+
+    def _raw(self) -> list[dict]:
+        payload = (self.coordinator.data or {}).get("announcements") or {}
+        items = payload.get("data") if isinstance(payload, dict) else payload
+        return [i for i in items if isinstance(i, dict)] if isinstance(items, list) else []
+
+    @property
+    def native_value(self):
+        return len(self._raw())
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        items = []
+        for a in self._raw():
+            attachments = [
+                {"filename": f.get("filename") or f.get("name"), "url": f.get("url")}
+                for f in (a.get("attachments") or [])
+                if isinstance(f, dict) and f.get("url")
+            ]
+            items.append({
+                "id": a.get("id"),
+                "title": _clean_html(a.get("title")),
+                "text": _clean_html(a.get("description") or a.get("text"))[: self.MAX_TEXT],
+                "teacher": a.get("teacher_name"),
+                "school": a.get("school_name"),
+                "date": a.get("timestamp") or a.get("date"),
+                "pinned": str(a.get("priority_pinned") or a.get("sticky") or "no").lower() in ("yes", "true", "1"),
+                "attachments": attachments,
+            })
+        # Pinned first, then newest first.
+        items.sort(key=lambda i: str(i["date"] or ""), reverse=True)
+        items.sort(key=lambda i: not i["pinned"])
+        return {"announcements": items[: self.MAX_ITEMS]}
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up Class Charts sensors cleanly using the unified CC class."""
     coordinator = hass.data[DOMAIN][entry.entry_id]
@@ -327,4 +390,5 @@ async def async_setup_entry(hass, entry, async_add_entities):
         CCBehaviourSensor(coordinator, entry, "Behaviour Balance", "balance"),
         CCBehaviourSensor(coordinator, entry, "Behaviour Positive", "positive"),
         CCBehaviourSensor(coordinator, entry, "Behaviour Negative", "negative"),
+        CCAnnouncementsSensor(coordinator, entry),
     ], update_before_add=True)
