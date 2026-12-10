@@ -314,11 +314,17 @@ class CCBehaviourSensor(CoordinatorEntity, SensorEntity):
 
 
 def _clean_html(text) -> str:
-    text = re.sub(r"<br\s*/?>|</p>|</li>", "\n", str(text or ""), flags=re.I)
+    """HTML to plain text: keep paragraph and line breaks, drop the source's hard wraps."""
+    # A blank line is a paragraph break even in plain text; other newlines are wraps.
+    text = re.sub(r"\n[ \t\xa0]*\n\s*", "</p>", str(text or ""))
+    text = re.sub(r"\s+", " ", text)
+    text = re.sub(r"</p>|</div>|</h\d>", "\n\n", text, flags=re.I)
+    text = re.sub(r"<br\s*/?>|</li>", "\n", text, flags=re.I)
     text = re.sub("<[^<]+?>", "", text)
-    text = unescape(text)
-    text = re.sub(r"[ \t\xa0]+", " ", text)
-    return re.sub(r"\n\s*\n+", "\n\n", text).strip()
+    text = unescape(text).replace("\xa0", " ")
+    text = re.sub(r" *\n *", "\n", text)
+    text = re.sub(r" {2,}", " ", text)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
 class CCAnnouncementsSensor(CoordinatorEntity, SensorEntity):

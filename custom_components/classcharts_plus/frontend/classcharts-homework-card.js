@@ -311,3 +311,143 @@ if (!customElements.get(CARD_TAG)) {
     preview: false,
   });
 }
+
+/*
+ * Class Charts Announcements card.
+ *
+ *   type: custom:classcharts-announcements-card
+ *   entity: sensor.xxx_announcements   (required)
+ *   title: Announcements               (optional)
+ *   max: 5                             (optional, how many to list)
+ *
+ * Tap an announcement to read the full text and open its attachments.
+ */
+const ANN_TAG = "classcharts-announcements-card";
+
+class ClassChartsAnnouncementsCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._expanded = new Set();
+    this._stateObj = undefined;
+  }
+
+  setConfig(config) {
+    if (!config || !config.entity || !String(config.entity).startsWith("sensor.")) {
+      throw new Error("Set entity to a Class Charts Plus announcements sensor (sensor.…_announcements)");
+    }
+    this._config = { max: 5, ...config };
+    this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    const stateObj = this._config ? hass.states[this._config.entity] : undefined;
+    if (stateObj !== this._stateObj) {
+      this._stateObj = stateObj;
+      this._render();
+    }
+  }
+
+  _toggle(id) {
+    if (this._expanded.has(id)) this._expanded.delete(id);
+    else this._expanded.add(id);
+    this._render();
+  }
+
+  _render() {
+    if (!this._config) return;
+    const stateObj = this._stateObj;
+    const all = (stateObj && stateObj.attributes.announcements) || [];
+    const list = all.slice(0, Math.max(1, Number(this._config.max) || 5));
+    const fmt = (d) => {
+      const dt = d ? new Date(d) : null;
+      return dt && !isNaN(dt) ? dt.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) : "";
+    };
+
+    let body;
+    if (!stateObj) body = `<div class="empty">Entity ${esc(this._config.entity)} not found</div>`;
+    else if (!list.length) body = `<div class="empty">No announcements</div>`;
+    else
+      body = list
+        .map((a) => {
+          const id = String(a.id);
+          const open = this._expanded.has(id);
+          const meta = [a.teacher, fmt(a.date)].filter(Boolean).join(" · ");
+          const files = a.attachments || [];
+          return `
+            <div class="ann ${open ? "open" : ""}">
+              <button class="head" data-id="${esc(id)}" aria-expanded="${open}">
+                <span class="title">${a.pinned ? "📌 " : ""}${esc(a.title || "Announcement")}</span>
+                <span class="meta">${esc(meta)}${files.length ? ` · 📎 ${files.length}` : ""}
+                  <span class="more">${open ? "Show less" : "Read"}</span></span>
+              </button>
+              ${
+                open
+                  ? `<div class="body">${esc(a.text || "")}</div>
+                     ${files
+                       .map(
+                         (f) =>
+                           `<a class="file" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">📎 ${esc(
+                             f.filename || "Attachment"
+                           )}</a>`
+                       )
+                       .join("")}`
+                  : ""
+              }
+            </div>`;
+        })
+        .join("");
+
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host { --cc-accent: var(--primary-color, #03a9f4); }
+        ha-card { padding: 12px 12px 8px; }
+        .header { font-size: 1.15em; font-weight: 600; padding: 2px 4px 8px; color: var(--primary-text-color); }
+        .empty { padding: 8px 4px; color: var(--secondary-text-color); }
+        .ann { border-radius: 12px; margin: 2px 0; }
+        .ann.open { background: color-mix(in srgb, var(--cc-accent) 10%, transparent); }
+        .head { all: unset; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; gap: 2px;
+                padding: 8px 6px; cursor: pointer; border-radius: 12px; color: var(--primary-text-color); }
+        .head:focus-visible { outline: 2px solid var(--cc-accent); }
+        .title { font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+        .meta { display: flex; gap: 6px; font-size: .85em; color: var(--secondary-text-color); }
+        .more { margin-left: auto; color: var(--cc-accent); }
+        .body { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.45; padding: 0 6px 8px;
+                color: var(--primary-text-color); }
+        .file { display: block; padding: 4px 6px 8px; color: var(--cc-accent); overflow-wrap: anywhere; }
+      </style>
+      <ha-card>
+        ${this._config.title ? `<div class="header">${esc(this._config.title)}</div>` : ""}
+        ${body}
+      </ha-card>`;
+
+    this.shadowRoot.querySelectorAll("[data-id]").forEach((el) =>
+      el.addEventListener("click", () => this._toggle(el.dataset.id))
+    );
+  }
+
+  getCardSize() {
+    return 1 + Math.min(Number(this._config?.max) || 5, (this._stateObj?.attributes.announcements || []).length || 1);
+  }
+
+  getGridOptions() {
+    return { columns: 12, min_columns: 6, rows: "auto" };
+  }
+
+  static getStubConfig(hass) {
+    const entity = Object.keys(hass?.states || {}).find((e) => e.startsWith("sensor.") && e.endsWith("_announcements"));
+    return { entity: entity || "sensor.", title: "Announcements" };
+  }
+}
+
+if (!customElements.get(ANN_TAG)) {
+  customElements.define(ANN_TAG, ClassChartsAnnouncementsCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: ANN_TAG,
+    name: "Class Charts Announcements",
+    description: "School announcements from Class Charts; tap one to read it and open attachments.",
+    preview: false,
+  });
+}

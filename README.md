@@ -28,6 +28,17 @@ show_completed: true     # optional: list done items, which can be unticked
 confirm: true            # optional: set false to tick without asking
 ```
 
+## Announcements card
+
+```yaml
+type: custom:classcharts-announcements-card
+entity: sensor.your_childs_announcements
+title: Announcements     # optional
+max: 5                   # optional
+```
+
+Tap an announcement to read it and open its attachments.
+
 ## Install (HACS)
 
 HACS → three dots → Custom repositories → add this repo as **Integration** → download → restart → Settings → Devices & services → Add integration → **Class Charts Plus**.
