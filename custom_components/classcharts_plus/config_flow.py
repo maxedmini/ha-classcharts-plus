@@ -252,9 +252,6 @@ class ClassChartsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             if pupils_response.status == 200:
                                 json_data = await pupils_response.json()
 
-                                _LOGGER.error("=== CLASS CHARTS V2 PUPILS SUCCESS ===")
-                                _LOGGER.error(json.dumps(json_data))
-
                                 data_node = json_data.get("data", [])
                                 pupils_list = data_node if isinstance(data_node, list) else json_data.get("pupils", [])
                                 if not pupils_list and isinstance(json_data, list):
@@ -269,7 +266,7 @@ class ClassChartsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                                                 found_kids[p_id] = p_name.strip()
 
                     if found_kids:
-                        _LOGGER.info("Discovered Class Charts children successfully via V2: %s", found_kids)
+                        _LOGGER.debug("Discovered %d Class Charts pupil(s)", len(found_kids))
                         return found_kids
 
                     _LOGGER.error("Authenticated successfully, but both V2 endpoints returned empty student profiles.")
