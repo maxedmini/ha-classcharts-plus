@@ -18,6 +18,18 @@ Built on [skid88/Classcharts](https://github.com/skid88/Classcharts) (MIT). Uses
 
 The parent web app calls `GET /apiv2parent/homeworkticked/{status_id}?pupil_id={pupil_id}`, which toggles the tick. `status_id` is the homework's `status.id`, not the homework id.
 
+## Automations
+
+Event entities fire once for each new item, so they suit "tell me when…" automations. They remember what they've seen across restarts and fire for items that arrived while Home Assistant was off; on first setup they record what's already there without firing.
+
+| Entity | Event types | Event data |
+|---|---|---|
+| `event.*_new_announcement` | `new_announcement` | `title`, `text`, `teacher`, `date`, `attachments` (count) |
+| `event.*_new_homework` | `new_homework` | `subject`, `title`, `description`, `teacher`, `issue_date`, `due_date`, `status_id` |
+| `event.*_behaviour_point` | `positive`, `negative` | `points`, `reason`, `teacher`, `lesson`, `note`, `date` |
+
+`sensor.*_homework_due_tomorrow` counts homework due tomorrow that isn't ticked, with the list in its `homework` and `summary` attributes. For an evening reminder, trigger at a time and check the sensor is above 0.
+
 ## Homework card
 
 ```yaml

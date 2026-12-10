@@ -5,7 +5,10 @@ import re
 from html import unescape
 
 from homeassistant.components.sensor import SensorEntity
+from homeassistant.core import callback
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -382,6 +385,72 @@ class CCAnnouncementsSensor(CoordinatorEntity, SensorEntity):
         return {"announcements": items[: self.MAX_ITEMS]}
 
 
+class CCHomeworkDueTomorrowSensor(CoordinatorEntity, SensorEntity):
+    """Homework due tomorrow that isn't ticked yet, for an evening reminder.
+
+    Tomorrow is worked out from Home Assistant's time zone each time the state
+    is read, and the state is re-written at midnight so it rolls over to the
+    next day even without a Class Charts refresh.
+    """
+
+    _attr_has_entity_name = True
+    _attr_name = "Homework due tomorrow"
+    _attr_icon = "mdi:calendar-alert"
+
+    def __init__(self, coordinator, entry) -> None:
+        super().__init__(coordinator)
+        student_label = entry.data.get("student_name") or entry.data.get("pupil_id")
+        self._attr_unique_id = f"{entry.entry_id}_hw_due_tomorrow"
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, entry.entry_id)},
+            "name": f"Class Charts ({student_label})",
+        }
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_track_time_change(
+                self.hass, self._midnight, hour=0, minute=0, second=5
+            )
+        )
+
+    @callback
+    def _midnight(self, _now) -> None:
+        self.async_write_ha_state()
+
+    def _due_tomorrow(self) -> list[dict]:
+        tomorrow = (dt_util.now() + timedelta(days=1)).date()
+        homework = (self.coordinator.data or {}).get("homework") or {}
+        out = []
+        for hw in homework.get("data", []) if isinstance(homework, dict) else []:
+            if (hw.get("status") or {}).get("ticked") == "yes":
+                continue
+            try:
+                due = datetime.strptime(str(hw.get("due_date", ""))[:10], "%Y-%m-%d").date()
+            except (ValueError, TypeError):
+                continue
+            if due == tomorrow:
+                title = re.sub(r"\s+", " ", unescape(re.sub("<[^<]+?>", " ", hw.get("title") or ""))).strip()
+                out.append({
+                    "subject": hw.get("subject") or "General",
+                    "title": title,
+                    "status_id": (hw.get("status") or {}).get("id"),
+                })
+        return out
+
+    @property
+    def native_value(self):
+        return len(self._due_tomorrow())
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        items = self._due_tomorrow()
+        return {
+            "homework": items,
+            "summary": "; ".join(f"{i['subject']}: {i['title']}" for i in items),
+        }
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up Class Charts sensors cleanly using the unified CC class."""
     coordinator = hass.data[DOMAIN][entry.entry_id]
@@ -397,4 +466,5 @@ async def async_setup_entry(hass, entry, async_add_entities):
         CCBehaviourSensor(coordinator, entry, "Behaviour Positive", "positive"),
         CCBehaviourSensor(coordinator, entry, "Behaviour Negative", "negative"),
         CCAnnouncementsSensor(coordinator, entry),
+        CCHomeworkDueTomorrowSensor(coordinator, entry),
     ], update_before_add=True)
