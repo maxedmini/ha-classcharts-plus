@@ -41,7 +41,7 @@ class ClassChartsTimetableCalendar(CoordinatorEntity, CalendarEntity):
         student_label = entry.data.get("student_name") or entry.data.get("pupil_id")
         
         # 2. Assign dynamic friendly UI names and matching safe system uniqueness IDs
-        self._attr_name = f"{student_label} Timetable"
+        self._attr_name = "Timetable"
         self._attr_unique_id = f"{entry.entry_id}_timetable"
         
         # 3. Dynamic Device Association map matching your child's distinct sensor panel card
@@ -150,7 +150,7 @@ class ClassChartsHomeworkCalendar(CoordinatorEntity, CalendarEntity):
         
         student_label = entry.data.get("student_name") or entry.data.get("pupil_id")
         
-        self._attr_name = f"{student_label} Homework"
+        self._attr_name = "Homework"
         self._attr_unique_id = f"{entry.entry_id}_homework"
         self._attr_device_info = {
             "identifiers": {(DOMAIN, entry.entry_id)},
