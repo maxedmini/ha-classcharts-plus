@@ -5,9 +5,13 @@
     "@maxedmini"
   ],
   "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http"
+  ],
   "documentation": "https://github.com/maxedmini/ha-classcharts-plus",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/maxedmini/ha-classcharts-plus/issues",
   "requirements": [],
-  "version": "1.0.1"
+  "version": "1.1.0"
 }

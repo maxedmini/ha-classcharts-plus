@@ -254,14 +254,30 @@ class ClassChartsCoordinator(DataUpdateCoordinator):
         )
 
     async def async_toggle_homework(self, status_id) -> None:
-        """Toggle a homework tick in Class Charts, then refresh."""
+        """Toggle a homework tick in Class Charts, show it at once, then refresh.
+
+        Once Class Charts accepts the toggle, the tick is flipped in the cached
+        data so the to-do list and every homework sensor update immediately.
+        The full refresh (a fresh login plus ~18 requests) then runs in the
+        background instead of holding up the tick.
+        """
         try:
             await self.hass.async_add_executor_job(
                 sync_toggle_homework, self.email, self.password, self.pupil_id, status_id
             )
         except ClassChartsAuthError:
             raise ConfigEntryAuthFailed("Class Charts credentials are no longer valid.") from None
-        await self.async_request_refresh()
+
+        for hw in ((self.data or {}).get("homework") or {}).get("data", []) or []:
+            status = hw.get("status") or {}
+            if str(status.get("id")) == str(status_id):
+                status["ticked"] = "no" if status.get("ticked") == "yes" else "yes"
+                self.async_update_listeners()
+                break
+
+        self.hass.async_create_background_task(
+            self.async_request_refresh(), f"{DOMAIN} refresh after homework tick"
+        )
 
     async def _async_update_data(self):
         """Route the async coordinator request down to our sync fetch loop."""
