@@ -28,6 +28,8 @@ Event entities fire once for each new item, so they suit "tell me when…" autom
 | `event.*_new_homework` | `new_homework` | `subject`, `title`, `description`, `teacher`, `issue_date`, `due_date`, `status_id` |
 | `event.*_behaviour_point` | `positive`, `negative` | `points`, `reason`, `teacher`, `lesson`, `note`, `date` |
 
+`binary_sensor.*_school_day_today` and `binary_sensor.*_school_day_tomorrow` are on when the Class Charts timetable has lessons that day, so they follow INSET days and timetable changes the school enters. They're unknown (not off) if Class Charts returned no timetable for that day. Attributes: `lessons`, `first_lesson`, `first_lesson_start`, `last_lesson_end`.
+
 `sensor.*_homework_due_tomorrow` counts homework due tomorrow that isn't ticked, with the list in its `homework` and `summary` attributes. For an evening reminder, trigger at a time and check the sensor is above 0.
 
 ## Homework card
